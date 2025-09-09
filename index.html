@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Endless Runner</title>
+<style>
+body {
+    margin: 0;
+    font-family: Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    background: #87CEEB;
+}
+#quote {margin:10px 0; padding:5px; background:#fff; width:90%; text-align:center; font-size:1.2rem; box-shadow:0 2px 4px rgba(0,0,0,0.2);}
+#characterSelect img {width:50px;height:50px;margin:0 5px;cursor:pointer;border:2px solid transparent;border-radius:5px;}
+#characterSelect img.selected {border-color:red;}
+#gameContainer {position:relative;width:90%;max-width:600px;height:400px;background:#87CEEB;overflow:hidden;border-radius:10px;box-shadow:0 4px 8px rgba(0,0,0,0.3);}
+canvas {display:block;width:100%;height:100%;}
+#leaderboard {width:90%;max-width:600px;background:#fff;margin-top:10px;padding:10px;border-radius:10px;box-shadow:0 2px 4px rgba(0,0,0,0.2);}
+#jumpButton {position:absolute;bottom:20px;right:20px;width:80px;height:80px;background:rgba(255,0,0,0.7);border-radius:50%;display:flex;justify-content:center;align-items:center;color:#fff;font-size:24px;user-select:none;z-index:10;}
+#countdown {position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:60px;color:#fff;text-shadow:2px 2px 5px #000;z-index:10;}
+</style>
+</head>
+<body>
+
+<div id="quote">Loading quote...</div>
+
+<div id="characterSelect">
+    <img src="character1.png" data-char="1" class="selected">
+    <img src="character2.png" data-char="2">
+    <img src="character3.png" data-char="3">
+</div>
+
+<div id="gameContainer">
+    <canvas id="gameCanvas"></canvas>
+    <div id="countdown"></div>
+    <div id="jumpButton">Jump</div>
+</div>
+
+<div id="leaderboard">
+    <h3>Leaderboard</h3>
+    <ul id="leaderboardList"></ul>
+</div>
+
+<audio id="bgMusic" src="background.mp3" loop autoplay></audio>
+
+<script>
+// --- Quote of the Day ---
+const quotes = ["Run like the wind!", "Keep pushing forward!", "Every step counts.", "Your limits are only your mind.", "Run. Jump. Repeat."];
+document.getElementById('quote').innerText = quotes[Math.floor(Math.random()*quotes.length)];
+
+// --- Canvas Setup ---
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+function resizeCanvas(){canvas.width=canvas.offsetWidth; canvas.height=canvas.offsetHeight;}
+window.addEventListener('resize', resizeCanvas);
+resizeCanvas();
+
+// --- Game Variables ---
+let player = {x:50, y:canvas.height-60, width:50, height:50, vy:0, gravity:1.2, jumpPower:-15, jumpsLeft:2};
+let obstacles = [], score = 0;
+const gameSpeed = 2;
+const obstacleSpawnRate = 0.01;
+let gameStarted = false;
+
+// --- Character Selection & Preload ---
+let selectedCharacter = 1;
+const playerSprites = {
+    1: new Image(),
+    2: new Image(),
+    3: new Image()
+};
+playerSprites[1].src = 'character1.png';
+playerSprites[2].src = 'character2.png';
+playerSprites[3].src = 'character3.png';
+
+// Wait for all images to load before starting countdown
+let loadedImages = 0;
+for(let key in playerSprites){
+    playerSprites[key].onload = ()=>{
+        loadedImages++;
+        if(loadedImages === Object.keys(playerSprites).length){
+            startCountdown(3);
+        }
+    };
+}
+
+// Character selection logic
+document.querySelectorAll('#characterSelect img').forEach(img=>{
+    img.addEventListener('click',()=>{
+        document.querySelectorAll('#characterSelect img').forEach(i=>i.classList.remove('selected'));
+        img.classList.add('selected');
+        selectedCharacter = img.dataset.char;
+    });
+});
+
+// --- Game Functions ---
+function spawnObstacle(){
+    let height = Math.random()*50+20;
+    obstacles.push({x:canvas.width, y:canvas.height-height, width:20, height:height});
+}
+
+function drawPlayer(){
+    const img = playerSprites[selectedCharacter];
+    if(img.complete){ctx.drawImage(img, player.x, player.y, player.width, player.height);}
+    else{ctx.fillStyle='red'; ctx.fillRect(player.x, player.y, player.width, player.height);}
+}
+
+function drawObstacles(){
+    ctx.fillStyle='green';
+    obstacles.forEach(obs=>ctx.fillRect(obs.x, obs.y, obs.width, obs.height));
+}
+
+function updateObstacles(){obstacles.forEach(obs=>obs.x-=gameSpeed); obstacles=obstacles.filter(obs=>obs.x+obs.width>0);}
+function checkCollision(){for(let obs of obstacles){if(player.x<obs.x+obs.width && player.x+player.width>obs.x && player.y<obs.y+obs.height && player.y+player.height>obs.y){resetGame();}}}
+
+function resetGame(){
+    obstacles=[]; score=0; player.y=canvas.height-player.height; player.vy=0; player.jumpsLeft=2;
+    gameStarted=false; startCountdown(3);
+}
+
+function drawScore(){ctx.fillStyle='#000'; ctx.font='20px Arial'; ctx.fillText(`Score: ${score}`, 10,30);}
+
+// --- Jump Control ---
+function jump(){if(!gameStarted) return; if(player.jumpsLeft>0){player.vy=player.jumpPower; player.jumpsLeft--; if(navigator.vibrate) navigator.vibrate(50);}}
+const jumpButton = document.getElementById('jumpButton');
+jumpButton.addEventListener('touchstart', e=>{e.preventDefault();jump();},{passive:false});
+jumpButton.addEventListener('mousedown',jump);
+canvas.addEventListener('touchstart', e=>{e.preventDefault();jump();},{passive:false});
+canvas.addEventListener('mousedown',jump);
+
+// --- Countdown ---
+const countdownEl = document.getElementById('countdown');
+function startCountdown(seconds){
+    countdownEl.style.display='block';
+    countdownEl.innerText=seconds;
+    let interval = setInterval(()=>{
+        seconds--;
+        if(seconds>0){countdownEl.innerText=seconds;}
+        else{clearInterval(interval); countdownEl.style.display='none'; gameStarted=true;}
+    },1000);
+}
+
+// --- Game Loop ---
+function gameLoop(){
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    if(gameStarted){
+        // Player physics
+        player.vy+=player.gravity;
+        player.y+=player.vy;
+        if(player.y+player.height>canvas.height){player.y=canvas.height-player.height; player.vy=0; player.jumpsLeft=2;}
+
+        // Obstacles
+        if(Math.random()<obstacleSpawnRate) spawnObstacle();
+        updateObstacles();
+
+        drawPlayer();
+        drawObstacles();
+        drawScore();
+        checkCollision();
+
+        score+=1;
+    }
+
+    requestAnimationFrame(gameLoop);
+}
+
+// Start the loop immediately
+gameLoop();
+
+// --- Leaderboard Placeholder ---
+async function loadLeaderboard(){
+    const leaderboardList = document.getElementById('leaderboardList');
+    leaderboardList.innerHTML='';
+    const fakeScores=[{name:'Alice', score:100},{name:'Bob', score:80}];
+    fakeScores.sort((a,b)=>b.score-b.score);
+    fakeScores.forEach(entry=>{const li=document.createElement('li'); li.textContent=`${entry.name}: ${entry.score}`; leaderboardList.appendChild(li);});
+}
+loadLeaderboard();
+</script>
+</body>
+</html>
